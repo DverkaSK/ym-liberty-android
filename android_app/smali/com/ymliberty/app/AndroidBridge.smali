@@ -628,49 +628,22 @@
 
     move-result-object v0
 
-    # Exact host matches
-    const-string v1, "ym-liberty-bot.vercel.app"
-
-    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_c1
-    const/4 v0, 0x1
-    return v0
-
-    :cond_c1
+    # Updates come only from this fork's GitHub releases. github.com redirects
+    # the asset to *.githubusercontent.com, which HttpURLConnection follows.
     const-string v1, "github.com"
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_c2
-    const/4 v0, 0x1
-    return v0
-
-    :cond_c2
-    # GitHub release assets and CDN hosts
-    const-string v1, "objects.githubusercontent.com"
-
-    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_c3
-    const/4 v0, 0x1
-    return v0
-
-    :cond_c3
-    const-string v1, ".githubusercontent.com"
-
-    invoke-virtual {v0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
-
-    move-result v1
-
     if-eqz v1, :cond_exit_parse
-    const/4 v0, 0x1
+
+    const-string v1, "https://github.com/DverkaSK/ym-liberty-android/releases/download/"
+
+    invoke-virtual {p0, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v0
+
     return v0
 
     :cond_exit_parse
@@ -1166,5 +1139,80 @@
 
     :catch_nav_hide
     :cond_nav_hide_exit
+    return-void
+.end method
+
+.method public canInstallUpdates()I
+    .registers 3
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+
+    # 1 when the user allowed this app to install APKs ("Install unknown
+    # apps"), 0 when not. minSdk is above 26, so the API is always present.
+    :try_start_0
+    iget-object v0, p0, Lcom/ymliberty/app/AndroidBridge;->mContext:Landroid/content/Context;
+
+    invoke-virtual {v0}, Landroid/content/Context;->getPackageManager()Landroid/content/pm/PackageManager;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/content/pm/PackageManager;->canRequestPackageInstalls()Z
+
+    move-result v0
+
+    return v0
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    const/4 v0, 0x1
+
+    return v0
+.end method
+
+.method public openInstallPermissionSettings()V
+    .registers 6
+    .annotation runtime Landroid/webkit/JavascriptInterface;
+    .end annotation
+
+    # Opens "Install unknown apps" for this package.
+    iget-object v0, p0, Lcom/ymliberty/app/AndroidBridge;->mContext:Landroid/content/Context;
+
+    :try_start_0
+    new-instance v1, Landroid/content/Intent;
+
+    const-string v2, "android.settings.MANAGE_UNKNOWN_APP_SOURCES"
+
+    new-instance v3, Ljava/lang/StringBuilder;
+
+    const-string v4, "package:"
+
+    invoke-direct {v3, v4}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
+
+    invoke-virtual {v0}, Landroid/content/Context;->getPackageName()Ljava/lang/String;
+
+    move-result-object v4
+
+    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-static {v3}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
+
+    move-result-object v3
+
+    invoke-direct {v1, v2, v3}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
+
+    const/high16 v2, 0x10000000
+
+    invoke-virtual {v1, v2}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+
+    invoke-virtual {v0, v1}, Landroid/content/Context;->startActivity(Landroid/content/Intent;)V
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
     return-void
 .end method

@@ -6511,8 +6511,8 @@ function getAppVersionInfo() {
   // in AndroidManifest.xml. They previously read 4 / '1.0.3', which made a
   // failed bridge lookup silently claim an ancient version and could hide or
   // fake an update.
-  let versionCode = 57;
-  let versionName = '1.1.34.6';
+  let versionCode = 58;
+  let versionName = '1.1.34.7';
   if (window.AndroidBridge) {
     if (typeof window.AndroidBridge.getVersionCode === 'function') {
       try {
@@ -6530,28 +6530,59 @@ function getAppVersionInfo() {
   return { versionCode, versionName };
 }
 
-async function fetchUpdateMetadata() {
-  const endpoints = [
-    'https://ym-liberty-bot.vercel.app/api/version?_t=' + Date.now(),
-    'https://ym-liberty-bot.vercel.app/version.json?_t=' + Date.now()
-  ];
-  let best = null;
-  for (const url of endpoints) {
-    try {
-      const resp = await fetch(url, { cache: 'no-store' });
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data && Number.isFinite(Number(data.versionCode))) {
-          if (!best || Number(data.versionCode) > Number(best.versionCode)) {
-            best = data;
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('Update endpoint check failed:', url, e);
-    }
+// Updates come from this fork's GitHub releases. The tag is "v<versionName>",
+// the APK is a release asset, and the release body is the changelog.
+const UPDATE_REPO = 'DverkaSK/ym-liberty-android';
+const UPDATE_ASSET_PREFIX = `https://github.com/${UPDATE_REPO}/releases/download/`;
+
+function compareVersionNames(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split(/[^0-9]+/).filter(Boolean).map(Number);
+  const pb = String(b || '').replace(/^v/i, '').split(/[^0-9]+/).filter(Boolean).map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d > 0 ? 1 : -1;
   }
-  return best;
+  return 0;
+}
+
+function releaseBodyToChangelog(body) {
+  return String(body || '').split('\n')
+    .map(line => line.trim()
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`]/g, '')
+      .replace(/^#+\s*/, '')
+      .replace(/^[-•]\s*/, '')
+      .trim())
+    .filter(Boolean)
+    .slice(0, 30);
+}
+
+async function fetchUpdateMetadata() {
+  const resp = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
+    cache: 'no-store',
+    headers: { Accept: 'application/vnd.github+json' }
+  });
+  if (!resp.ok) {
+    ylogError('UPDATE', `GitHub latest release HTTP ${resp.status}`);
+    return null;
+  }
+  const rel = await resp.json();
+  if (!rel || rel.draft || rel.prerelease || !rel.tag_name) return null;
+  const asset = (rel.assets || []).find(x => /\.apk$/i.test(x.name || '') && String(x.browser_download_url || '').startsWith(UPDATE_ASSET_PREFIX));
+  if (!asset) {
+    ylogError('UPDATE', `release ${rel.tag_name} has no APK asset`);
+    return null;
+  }
+  const versionName = String(rel.tag_name).replace(/^v/i, '');
+  ylog('UPDATE', `latest release ${versionName} ${asset.browser_download_url}`);
+  return {
+    versionName,
+    apkUrl: asset.browser_download_url,
+    pageUrl: rel.html_url || `https://github.com/${UPDATE_REPO}/releases/latest`,
+    title: rel.name || '',
+    changelog: releaseBodyToChangelog(rel.body)
+  };
 }
 
 async function checkForUpdates(isManual = false) {
@@ -6561,7 +6592,8 @@ async function checkForUpdates(isManual = false) {
 
   if (isManual && btnCheck) {
     btnCheck.disabled = true;
-    btnCheck.innerHTML = '<div style="width: 14px; height: 14px; border: 2px solid #fff; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite;"></div> <span>Проверка...</span>';
+    btnCheck.classList.add('is-checking');
+    btnCheck.innerHTML = '<i class="bi bi-arrow-repeat"></i> <span>Проверка</span>';
   }
 
   try {
@@ -6571,7 +6603,8 @@ async function checkForUpdates(isManual = false) {
       return;
     }
 
-    if (data.versionCode > current.versionCode) {
+    if (compareVersionNames(data.versionName, current.versionName) > 0) {
+      if (!isManual && localStorage.getItem('ym_update_dismissed') === data.versionName) return;
       showUpdateModal(data, current);
     } else {
       if (isManual) {
@@ -6584,6 +6617,7 @@ async function checkForUpdates(isManual = false) {
   } finally {
     if (isManual && btnCheck) {
       btnCheck.disabled = false;
+      btnCheck.classList.remove('is-checking');
       btnCheck.innerHTML = originalBtnHtml;
     }
   }
@@ -6606,10 +6640,13 @@ function showUpdateModal(updateData, current) {
 
   if (verTag) verTag.textContent = `v${updateData.versionName || updateData.versionCode}`;
   const directLink = document.getElementById('link-direct-download');
-  if (directLink && updateData.apkUrl) {
-    directLink.href = updateData.apkUrl;
+  if (directLink) {
+    directLink.href = updateData.pageUrl || updateData.apkUrl;
   }
-  if (statusMsg) statusMsg.textContent = '';
+  if (statusMsg) {
+    statusMsg.style.color = 'var(--text-secondary, rgba(255,255,255,0.5))';
+    statusMsg.textContent = 'Если установщик пишет, что приложение не установлено, удалите старую версию: сборки из других форков подписаны другим ключом.';
+  }
 
   if (changelogList) {
     changelogList.innerHTML = '';
@@ -6632,25 +6669,37 @@ function showUpdateModal(updateData, current) {
     btnInstall.disabled = false;
     btnInstall.innerHTML = '<i class="bi bi-download"></i> <span>Обновить</span>';
     btnInstall.onclick = () => {
-      if (progressContainer) progressContainer.style.display = 'block';
-      btnInstall.disabled = true;
-      btnInstall.innerHTML = '<div style="width: 14px; height: 14px; border: 2px solid #000; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite;"></div> <span>Загрузка...</span>';
-
-      if (window.AndroidBridge && typeof window.AndroidBridge.downloadAndInstall === 'function') {
-        window.AndroidBridge.downloadAndInstall(updateData.apkUrl);
-      } else {
-        // Fallback for browser testing
-        window.open(updateData.apkUrl, '_blank');
-        setTimeout(() => {
-          btnInstall.disabled = false;
-          btnInstall.innerHTML = '<i class="bi bi-download"></i> <span>Обновить</span>';
-        }, 1500);
+      const bridge = window.AndroidBridge;
+      if (!bridge || typeof bridge.downloadAndInstall !== 'function') {
+        window.open(updateData.pageUrl || updateData.apkUrl, '_blank');
+        return;
       }
+      // Without "Install unknown apps" the system installer closes at once,
+      // so ask for it first instead of downloading for nothing.
+      if (typeof bridge.canInstallUpdates === 'function' && !bridge.canInstallUpdates()) {
+        if (statusMsg) {
+          statusMsg.style.color = '';
+          statusMsg.textContent = 'Разрешите YM Liberty устанавливать приложения, вернитесь и нажмите «Обновить» ещё раз.';
+        }
+        if (typeof bridge.openInstallPermissionSettings === 'function') bridge.openInstallPermissionSettings();
+        return;
+      }
+      if (progressContainer) progressContainer.style.display = 'block';
+      if (statusMsg) statusMsg.textContent = '';
+      btnInstall.disabled = true;
+      btnInstall.innerHTML = '<span>Загрузка 0%</span>';
+      ylog('UPDATE', `download ${updateData.apkUrl}`);
+      bridge.downloadAndInstall(updateData.apkUrl);
     };
   }
 
   const closeModal = () => modal.classList.add('hidden');
-  if (btnLater) btnLater.onclick = closeModal;
+  if (btnLater) btnLater.onclick = () => {
+    // "Later" silences the automatic prompt for this version; the manual
+    // check in Settings still offers it.
+    localStorage.setItem('ym_update_dismissed', updateData.versionName);
+    closeModal();
+  };
   if (btnCloseX) btnCloseX.onclick = closeModal;
 
   modal.classList.remove('hidden');
@@ -6668,8 +6717,13 @@ window.onUpdateDownloadProgress = function(percent) {
   if (progressLabel) {
     progressLabel.textContent = percent >= 100 ? 'Открытие установщика пакетов...' : 'Загрузка обновления...';
   }
-  if (percent >= 100 && btnInstall) {
-    btnInstall.innerHTML = '<i class="bi bi-check-circle-fill"></i> <span>Установка...</span>';
+  if (btnInstall) {
+    if (percent >= 100) {
+      btnInstall.disabled = false;
+      btnInstall.innerHTML = '<i class="bi bi-box-arrow-in-down"></i> <span>Установить</span>';
+    } else {
+      btnInstall.innerHTML = `<span>Загрузка ${percent}%</span>`;
+    }
   }
 };
 
@@ -6698,10 +6752,18 @@ function initAppUpdater() {
     verLabel.textContent = `v${current.versionName} (Сборка ${current.versionCode})`;
   }
 
-  // Updates are disabled in this fork: upstream APKs are signed with a
-  // different key and cannot be installed over this build.
   const btnCheck = document.getElementById('btn-check-update');
-  if (btnCheck) btnCheck.style.display = 'none';
+  if (btnCheck) btnCheck.addEventListener('click', () => checkForUpdates(true));
+
+  // Background check at most every 6 hours, a few seconds after start.
+  setTimeout(() => {
+    const lastCheck = parseInt(localStorage.getItem('ym_last_update_check') || '0', 10);
+    const now = Date.now();
+    if (now - lastCheck > 6 * 60 * 60 * 1000) {
+      localStorage.setItem('ym_last_update_check', String(now));
+      checkForUpdates(false);
+    }
+  }, 3500);
 }
 
 // ==========================================

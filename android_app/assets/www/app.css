@@ -3747,3 +3747,9 @@ button:focus-visible,
 [tabindex]:focus-visible {
   outline: none !important;
 }
+
+/* Update check: the button's own arrow turns instead of a separate spinner. */
+.btn-check-update.is-checking .bi-arrow-repeat {
+  display: inline-block;
+  animation: spin 1s linear infinite;
+}
