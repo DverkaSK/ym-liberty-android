@@ -44,13 +44,14 @@
         <h1 class="vibe-title">Моя Волна</h1>
         <p class="vibe-subtitle">Музыка, которая вам понравится</p>
 
-        <!-- Wave Mood Chips -->
+        <!-- Wave settings: quick chips plus the full settings sheet -->
         <div class="vibe-mood-chips">
+          <button class="vibe-chip vibe-chip-settings" id="btn-vibe-settings" aria-label="Настроить волну"><i class="bi bi-sliders"></i> Настроить <span class="vibe-chip-badge" style="display:none">0</span></button>
           <button class="vibe-chip active" data-mood="all"><i class="bi bi-stars"></i> Всё подряд</button>
-          <button class="vibe-chip" data-mood="energy"><i class="bi bi-lightning-charge-fill"></i> Бодрое</button>
-          <button class="vibe-chip" data-mood="calm"><i class="bi bi-moon-stars-fill"></i> Спокойное</button>
-          <button class="vibe-chip" data-mood="happy"><i class="bi bi-emoji-smile-fill"></i> Радостное</button>
-          <button class="vibe-chip" data-mood="discover"><i class="bi bi-compass-fill"></i> Открытия</button>
+          <button class="vibe-chip" data-mood="energy" data-label="Бодрое"><i class="bi bi-lightning-charge-fill"></i> Бодрое</button>
+          <button class="vibe-chip" data-mood="calm" data-label="Спокойное"><i class="bi bi-moon-stars-fill"></i> Спокойное</button>
+          <button class="vibe-chip" data-mood="happy" data-label="Радостное"><i class="bi bi-emoji-smile-fill"></i> Радостное</button>
+          <button class="vibe-chip" data-mood="discover" data-label="Открытия"><i class="bi bi-compass-fill"></i> Открытия</button>
         </div>
 
         <!-- Wave Stats Panel (Оригинальная статистика) -->
@@ -73,7 +74,7 @@
             <div class="stat-icon-wrap"><i class="bi bi-stars"></i></div>
             <div class="stat-content">
               <span class="stat-value" id="vibe-stat-mood">Всё подряд</span>
-              <span class="stat-label">Настроение</span>
+              <span class="stat-label">Настройки</span>
             </div>
           </div>
         </div>
@@ -355,6 +356,15 @@
             </div>
           </div>
 
+          <!-- System sound effects (Honor Sound, Histen, Dolby...) -->
+          <button type="button" id="btn-system-audio-effects" class="setting-item system-effects-btn">
+            <div style="text-align: left;">
+              <span style="font-weight: 600;">Системные звуковые эффекты</span>
+              <p style="font-size: 12px; color: var(--text-secondary); margin: 2px 0 0 0;">Honor Sound, Histen, Dolby и другие эффекты телефона</p>
+            </div>
+            <i class="bi bi-box-arrow-up-right" style="color: var(--text-secondary);"></i>
+          </button>
+
           <!-- Crossfade Card -->
           <div class="setting-item crossfade-card" style="flex-direction: column; align-items: stretch; gap: 12px; margin-top: 14px; background: rgba(255, 255, 255, 0.05); border-radius: 14px; padding: 14px;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -442,7 +452,7 @@
         <div id="artist-albums-list" style="display: flex; overflow-x: auto; gap: 15px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); scrollbar-width: none;"></div>
         
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-          <h2 style="font-size: 20px; margin: 0;">Популярные треки</h2>
+          <h2 style="font-size: 20px; margin: 0;">Треки</h2>
           <button class="play-circle-btn" id="btn-artist-play" style="width: 50px; height: 50px;"><i class="bi bi-play-fill" style="font-size: 24px;"></i></button>
         </div>
         <div id="artist-tracks-list" class="tracks-list" style="padding-bottom: 150px;"></div>
@@ -617,6 +627,19 @@
 
         <p id="auth-status" class="status-text" style="margin-top: 14px; font-size: 13px;"></p>
       </div>
+    </div>
+  </div>
+
+  <!-- My Wave settings sheet -->
+  <div id="vibe-settings-sheet" class="vibe-settings-sheet" style="display:none">
+    <div id="vibe-settings-bg" class="vibe-settings-bg"></div>
+    <div class="vibe-settings-content" role="dialog" aria-label="Настройки Моей волны">
+      <div class="vibe-settings-header">
+        <h2>Настроить волну</h2>
+        <button id="vibe-settings-reset" class="vibe-settings-reset" type="button"><i class="bi bi-arrow-counterclockwise"></i> Сбросить</button>
+      </div>
+      <div id="vibe-settings-groups"></div>
+      <button id="vibe-settings-done" class="vibe-settings-done" type="button">Готово</button>
     </div>
   </div>
 
